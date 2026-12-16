@@ -4842,6 +4842,19 @@ function renderEisenhowerView(wrap) {
   btnWipReset.onclick = () => restoreAllWip();
   toolbarRight.appendChild(btnWipReset);
 
+  const p1WipCol = eiWipColumnFor('quick');
+  const p1WipCount = p1WipCol ? kanbanFlowData.cards.filter(c => !c.archived && c.quadrante === p1WipCol.id).length : 0;
+  const btnP1Wip = document.createElement('button');
+  btnP1Wip.type = 'button';
+  btnP1Wip.className = 'chip btn-reset-all';
+  btnP1Wip.textContent = '⇤ P1 WIP → P1' + (p1WipCount ? ' (' + p1WipCount + ')' : '');
+  btnP1Wip.title = p1WipCol
+    ? 'Move todos os cards da coluna "' + p1WipCol.name + '" de volta para P1 (entram no fim da coluna P1)'
+    : 'Não há coluna de WIP do P1 (crie uma coluna chamada "P1 - Work In Progress" ou "P1 WIP")';
+  btnP1Wip.disabled = p1WipCount === 0;
+  btnP1Wip.onclick = () => moveP1WipToP1();
+  toolbarRight.appendChild(btnP1Wip);
+
   toolbar.appendChild(toolbarRight);
   wrap.appendChild(toolbar);
 
@@ -7996,6 +8009,30 @@ function restoreAllWip() {
   persistWipState();
   saveFlowData();
   rerenderKanbanBoard();
+}
+
+function moveP1WipToP1() {
+  const col = eiWipColumnFor('quick');
+  if (!col) { alert('Não há coluna de WIP do P1. Crie uma coluna chamada "P1 - Work In Progress" ou "P1 WIP".'); return; }
+  const targets = kanbanFlowData.cards.filter(c => !c.archived && c.quadrante === col.id);
+  if (targets.length === 0) { alert('A coluna "' + col.name + '" está vazia.'); return; }
+  if (!confirm('Mover ' + targets.length + ' card(s) de "' + col.name + '" para P1?\n\nEles entram no fim da coluna P1, na mesma ordem em que estão. Afeta toda a equipe.')) return;
+  const ordered = targets.slice();
+  sortFlowCardsForColumn(ordered, 'quad');
+  ordered.forEach(c => {
+    c.quadrante = 'quick';
+    delete WIP_PREV[c.id];
+    WIP_GRAYED.delete(c.id);
+    PRIO_PENDING.delete(c.id);
+    flowPlaceCardInGroup(c, x => !x.archived && x.quadrante === 'quick', 'quad', null);
+    pushCardActivity(c, 'Movido de "' + col.name + '" para "' + EI_QUADRANTS.quick.nome + '" (P1 WIP → P1)');
+  });
+  persistWipState();
+  if (typeof playDragSound === 'function') playDragSound();
+  const snap = captureBoardScroll();
+  saveFlowData();
+  rerenderKanbanBoard();
+  restoreBoardScroll(snap);
 }
 
 function resetAllFlowCardsToP1() {
